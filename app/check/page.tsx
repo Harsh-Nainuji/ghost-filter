@@ -1,15 +1,25 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, Save, Check, Sparkles, SlidersHorizontal, ShieldCheck } from 'lucide-react'
+import {
+  ArrowLeft,
+  Save,
+  Check,
+  Sparkles,
+  SlidersHorizontal,
+  ShieldCheck,
+  Building2,
+} from 'lucide-react'
 import Link from 'next/link'
 import { Shell } from '@/components/site-shell'
 import { ScoreOverview } from '@/components/score-overview'
 import { EvidenceReport } from '@/components/evidence-report'
+import { DuplicateAlertPanel } from '@/components/duplicate-alert-panel'
 import { useTutorial } from '@/components/tutorial/tutorial-provider'
 import { evaluateJobPosting } from '@/lib/algorithm'
-import { saveJob } from '@/lib/storage'
-import type { ScoreBreakdown, JobFormInput, StoredJob } from '@/types'
+import { getJobs, incrementChecks, saveJob } from '@/lib/storage'
+import { buildJobFingerprint, detectDuplicateJob } from '@/lib/duplicate-detector'
+import type { ScoreBreakdown, JobFormInput, StoredJob, DuplicateReport } from '@/types'
 
 const initialForm: JobFormInput = {
   jobUrl: '',
@@ -28,46 +38,37 @@ const initialForm: JobFormInput = {
 function CheckPageContent() {
   const [form, setForm] = useState<JobFormInput>(initialForm)
   const [breakdown, setBreakdown] = useState<ScoreBreakdown | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [isAnalyzing, setIsAnalyzing] = useState(false)
-  const [scanProgress, setScanProgress] = useState(0)
-  const [scanStep, setScanStep] = useState('PARSING TEXT & METADATA...')
+  const [duplicateReport, setDuplicateReport] = useState<DuplicateReport | null>(null)
+  const [savedJobId, setSavedJobId] = useState<string | null>(null)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const { startTutorial } = useTutorial()
 
-  const update = (key: keyof JobFormInput, value: any) => setForm((current) => ({ ...current, [key]: value }))
+  const update = <K extends keyof JobFormInput>(key: K, value: JobFormInput[K]) =>
+    setForm((current) => ({ ...current, [key]: value }))
 
-  const runAnalysis = () => {
-    if (!form.description.trim() && !form.jobTitle.trim() && !form.jobUrl?.trim()) return
+  const isFormValid =
+    form.description.trim().length > 10 ||
+    form.jobTitle.trim().length > 2 ||
+    (form.jobUrl ? form.jobUrl.trim().length > 5 : false)
 
-    setIsAnalyzing(true)
-    setBreakdown(null)
-    setSaved(false)
-    setScanProgress(20)
-    setScanStep('PARSING JOB DESCRIPTION & STRUCTURE...')
+  const runAnalysis = (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (!isFormValid) return
 
-    setTimeout(() => {
-      setScanProgress(60)
-      setScanStep('EVALUATING GHOST, SCAM & QUALITY SIGNALS...')
-    }, 450)
+    const res = evaluateJobPosting(form)
+    const dupes = detectDuplicateJob(form, getJobs())
+    incrementChecks()
 
-    setTimeout(() => {
-      setScanProgress(90)
-      setScanStep('GENERATING PLAIN-ENGLISH VERDICT...')
-    }, 900)
-
-    setTimeout(() => {
-      setScanProgress(100)
-      const res = evaluateJobPosting(form)
-      setBreakdown(res)
-      setIsAnalyzing(false)
-    }, 1200)
+    setBreakdown(res)
+    setDuplicateReport(dupes)
+    setSavedJobId(null)
   }
 
   const handleSave = () => {
-    if (!breakdown) return
+    if (!breakdown || savedJobId) return
+    const id = crypto.randomUUID()
     const job: StoredJob = {
-      id: crypto.randomUUID(),
+      id,
       jobTitle: form.jobTitle.trim() || 'Analyzed Job Requisition',
       companyName: form.companyName.trim() || 'Unspecified Company',
       platform: form.platform,
@@ -79,82 +80,103 @@ function CheckPageContent() {
       status: 'saved',
       checkedAt: new Date().toISOString(),
       formInput: form,
-      url: form.jobUrl,
+      url: form.jobUrl?.trim() || undefined,
+      fingerprint: buildJobFingerprint(form),
+      confidenceScore: breakdown.confidence.score,
     }
     saveJob(job)
-    setSaved(true)
+    setSavedJobId(id)
   }
 
-  const isFormValid = form.description.trim().length > 10 || form.jobTitle.trim().length > 2 || (form.jobUrl && form.jobUrl.trim().length > 5)
+  const companyCheckHref = savedJobId
+    ? `/company-check?jobId=${encodeURIComponent(savedJobId)}`
+    : `/company-check?company=${encodeURIComponent(form.companyName.trim() || 'Unspecified Company')}&title=${encodeURIComponent(form.jobTitle.trim())}`
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
-      <div className="flex items-center justify-between mb-8">
-        <Link 
-          href="/" 
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+        <Link
+          href="/"
           className="flex w-fit items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-accent transition-colors"
         >
-          <ArrowLeft size={12} /> BACK TO DASHBOARD
+          <ArrowLeft size={12} aria-hidden="true" /> BACK TO DASHBOARD
         </Link>
 
         <button
+          type="button"
           onClick={startTutorial}
           className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider uppercase border border-border bg-card/60 px-3 py-1.5 rounded text-accent hover:border-accent/40 transition-colors"
         >
-          <Sparkles size={12} />
+          <Sparkles size={12} aria-hidden="true" />
           <span>PRODUCT WALKTHROUGH</span>
         </button>
       </div>
 
-      {/* Page Header - Step 1 Target */}
-      <div data-tutorial="welcome" className="mb-10 border-b border-border pb-6">
+      <div data-tutorial="welcome" className="mb-8 border-b border-border pb-6">
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-accent mb-2">
-          <ShieldCheck size={14} /> GHOSTFILTER ENGINE V2.0
+          <ShieldCheck size={14} aria-hidden="true" /> GHOSTFILTER ENGINE V2.0
         </div>
         <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-foreground">
-          Job Posting Risk & Quality Scan
+          Job Posting Risk &amp; Quality Scan
         </h1>
-        <p className="mt-2 text-xs sm:text-sm leading-relaxed text-muted-foreground max-w-xl">
-          Paste the job posting description or URL below. The V2 engine independently calculates Ghost Risk, Scam Risk, and Job Quality with zero penalty for missing parameters.
+        <p className="mt-2 text-xs sm:text-sm leading-relaxed text-muted-foreground max-w-2xl">
+          Paste the job description and any available details below. All checks run deterministically in your browser with zero penalty for unspecified fields.
         </p>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
+      <div className="grid gap-8 lg:grid-cols-[1fr_1.15fr] items-start">
         {/* Form Input Section */}
-        <section className="interactive-card rounded-xl border border-border bg-card p-5 sm:p-7 shadow-sm space-y-6">
-          {/* Primary Input 1: Job Description - Step 3 Target */}
+        <form
+          onSubmit={runAnalysis}
+          className="interactive-card rounded-xl border border-border bg-card p-5 sm:p-7 shadow-sm space-y-5"
+        >
           <div data-tutorial="job-description">
-            <label className="block text-xs font-mono text-muted-foreground uppercase tracking-wider mb-2">
+            <label
+              htmlFor="job-description-input"
+              className="block text-xs font-mono text-muted-foreground uppercase tracking-wider mb-2"
+            >
               Paste Job Description <span className="text-accent">*</span>
             </label>
             <textarea
+              id="job-description-input"
               value={form.description}
               onChange={(e) => update('description', e.target.value)}
-              placeholder="Paste full job description text here. Our text analyzer extracts duties, qualifications, salary ranges, and scam patterns automatically..."
+              placeholder="Paste full job description text here. GhostFilter checks duties, qualifications, salary ranges, evergreen wording, and scam patterns locally..."
               className="field min-h-44 resize-y text-xs leading-relaxed"
             />
           </div>
 
-          {/* Primary Input 2: Job Listing URL - Step 2 Target */}
           <div data-tutorial="job-url">
-            <label className="block text-xs font-mono text-muted-foreground uppercase tracking-wider mb-2">
+            <label
+              htmlFor="job-url-input"
+              className="block text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+            >
               Job Posting URL (Optional)
             </label>
+            <p id="job-url-hint" className="text-[11px] text-muted-foreground mb-2">
+              Inspected locally for ATS/domain structure and saved for reference. GhostFilter never fetches external URLs.
+            </p>
             <input
+              id="job-url-input"
+              type="url"
+              aria-describedby="job-url-hint"
               value={form.jobUrl || ''}
               onChange={(e) => update('jobUrl', e.target.value)}
-              placeholder="https://linkedin.com/jobs/view/..."
+              placeholder="https://boards.greenhouse.io/..."
               className="field text-xs"
             />
           </div>
 
-          {/* Quick Context Inputs */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="job-title-input"
+                className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+              >
                 Job Title
               </label>
               <input
+                id="job-title-input"
                 value={form.jobTitle}
                 onChange={(e) => update('jobTitle', e.target.value)}
                 placeholder="e.g. Senior Software Engineer"
@@ -163,10 +185,14 @@ function CheckPageContent() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="company-name-input"
+                className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+              >
                 Company Name
               </label>
               <input
+                id="company-name-input"
                 value={form.companyName}
                 onChange={(e) => update('companyName', e.target.value)}
                 placeholder="e.g. Acme Corp"
@@ -175,24 +201,35 @@ function CheckPageContent() {
             </div>
           </div>
 
-          {/* Toggle Advanced Supporting Metadata */}
+          {/* Supporting Metadata */}
           <div className="border-t border-border/60 pt-4">
             <button
               type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-accent transition-colors"
+              onClick={() => setShowAdvanced((prev) => !prev)}
+              aria-expanded={showAdvanced}
+              className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-accent transition-colors min-h-[32px]"
             >
-              <SlidersHorizontal size={12} />
-              <span>{showAdvanced ? 'HIDE SUPPORTING METADATA' : 'ADD SUPPORTING METADATA (OPTIONAL)'}</span>
+              <SlidersHorizontal size={12} aria-hidden="true" />
+              <span>
+                {showAdvanced ? 'HIDE SUPPORTING METADATA' : 'ADD SUPPORTING METADATA (OPTIONAL)'}
+              </span>
             </button>
 
             {showAdvanced && (
               <div className="mt-4 grid gap-4 sm:grid-cols-2 pt-2 animate-fade-in-scale">
                 <div>
-                  <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+                  <label
+                    htmlFor="platform-select"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
                     Posting Platform
                   </label>
-                  <select value={form.platform} onChange={(e) => update('platform', e.target.value)} className="field text-xs">
+                  <select
+                    id="platform-select"
+                    value={form.platform}
+                    onChange={(e) => update('platform', e.target.value as JobFormInput['platform'])}
+                    className="field text-xs"
+                  >
                     <option value="linkedin">LinkedIn</option>
                     <option value="indeed">Indeed</option>
                     <option value="naukri">Naukri</option>
@@ -202,10 +239,18 @@ function CheckPageContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+                  <label
+                    htmlFor="posting-age-select"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
                     Posting Age
                   </label>
-                  <select value={form.postingAge} onChange={(e) => update('postingAge', e.target.value)} className="field text-xs">
+                  <select
+                    id="posting-age-select"
+                    value={form.postingAge}
+                    onChange={(e) => update('postingAge', e.target.value as JobFormInput['postingAge'])}
+                    className="field text-xs"
+                  >
                     <option value="unknown">Unknown / Not Sure (0 penalty)</option>
                     <option value="today">Posted Today</option>
                     <option value="this-week">Posted This Week</option>
@@ -217,10 +262,20 @@ function CheckPageContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+                  <label
+                    htmlFor="salary-select"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
                     Is Salary Disclosed?
                   </label>
-                  <select value={form.salaryMentioned} onChange={(e) => update('salaryMentioned', e.target.value)} className="field text-xs">
+                  <select
+                    id="salary-select"
+                    value={form.salaryMentioned}
+                    onChange={(e) =>
+                      update('salaryMentioned', e.target.value as JobFormInput['salaryMentioned'])
+                    }
+                    className="field text-xs"
+                  >
                     <option value="unknown">Unspecified (0 penalty)</option>
                     <option value="yes">Yes — Salary Mentioned</option>
                     <option value="no">No — Salary Omitted</option>
@@ -228,10 +283,23 @@ function CheckPageContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+                  <label
+                    htmlFor="application-method-select"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
                     How to Apply
                   </label>
-                  <select value={form.applicationMethod} onChange={(e) => update('applicationMethod', e.target.value)} className="field text-xs">
+                  <select
+                    id="application-method-select"
+                    value={form.applicationMethod}
+                    onChange={(e) =>
+                      update(
+                        'applicationMethod',
+                        e.target.value as JobFormInput['applicationMethod']
+                      )
+                    }
+                    className="field text-xs"
+                  >
                     <option value="unknown">Unknown (0 penalty)</option>
                     <option value="company-careers-page">Company Careers Page</option>
                     <option value="external-ats">External ATS (Greenhouse, Lever, Workday…)</option>
@@ -244,11 +312,19 @@ function CheckPageContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+                  <label
+                    htmlFor="reposted-select"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
                     Is This Reposted?
                   </label>
-                  <select value={form.reposted} onChange={(e) => update('reposted', e.target.value)} className="field text-xs">
-                    <option value="not-sure">Unsure / Unverified</option>
+                  <select
+                    id="reposted-select"
+                    value={form.reposted}
+                    onChange={(e) => update('reposted', e.target.value as JobFormInput['reposted'])}
+                    className="field text-xs"
+                  >
+                    <option value="not-sure">Unsure / Unverified (0 penalty)</option>
                     <option value="no">No — Original Post</option>
                     <option value="yes">Yes — Reposted Once</option>
                     <option value="persistent">Yes — Repeatedly Reposted</option>
@@ -256,10 +332,38 @@ function CheckPageContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5">
+                  <label
+                    htmlFor="company-size-select"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
+                    Company Size
+                  </label>
+                  <select
+                    id="company-size-select"
+                    value={form.companySize}
+                    onChange={(e) =>
+                      update('companySize', e.target.value as JobFormInput['companySize'])
+                    }
+                    className="field text-xs"
+                  >
+                    <option value="unknown">Unknown / Unverified (0 penalty)</option>
+                    <option value="1-10">1–10 Employees</option>
+                    <option value="11-50">11–50 Employees</option>
+                    <option value="51-200">51–200 Employees</option>
+                    <option value="201-1000">201–1,000 Employees</option>
+                    <option value="1000+">1,000+ Employees</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="contact-info-input"
+                    className="block text-[10px] font-mono text-muted-foreground uppercase tracking-wider mb-1.5"
+                  >
                     Recruiter / Contact Info (Optional)
                   </label>
                   <input
+                    id="contact-info-input"
                     value={form.contactInfo || ''}
                     onChange={(e) => update('contactInfo', e.target.value)}
                     placeholder="e.g. recruiter@company.com or Telegram handle"
@@ -270,88 +374,96 @@ function CheckPageContent() {
             )}
           </div>
 
-          {/* Submit Button - Step 4 Target */}
-          <div data-tutorial="analyze">
+          <div data-tutorial="analyze" className="space-y-2">
             <button
-              onClick={runAnalysis}
-              disabled={!isFormValid || isAnalyzing}
-              className="btn-hover-lift w-full min-h-[48px] rounded-lg bg-accent px-4 py-3.5 font-mono text-xs font-bold tracking-[0.2em] text-accent-foreground hover:bg-accent/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              type="submit"
+              disabled={!isFormValid}
+              className="btn-hover-lift w-full min-h-[48px] rounded-lg px-4 py-3.5 font-mono text-xs font-bold tracking-[0.2em] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              <Sparkles size={14} />
-              {isAnalyzing ? 'RUNNING DIAGNOSTIC SCAN...' : 'LAUNCH GHOST & SCAM CHECK'}
+              <Sparkles size={14} aria-hidden="true" />
+              <span>RUN DIAGNOSTIC SCAN</span>
             </button>
+            {!isFormValid && (
+              <p className="text-[11px] text-muted-foreground text-center">
+                Enter at least a job description (&gt;10 characters), job title, or URL to analyze.
+              </p>
+            )}
           </div>
-        </section>
+        </form>
 
         {/* Results Output Section */}
-        {isAnalyzing ? (
-          <section className="interactive-card rounded-xl border border-border bg-card p-6 sm:p-8 shadow-sm flex flex-col justify-center items-center min-h-[480px]">
-            <div className="w-full max-w-sm flex flex-col items-center">
-              <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-full border border-accent/40 bg-accent/10 font-mono text-accent animate-pulse">
-                ⚡
-              </div>
-              <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent mb-2 text-center">{scanStep}</p>
-              <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mt-3">
-                <div 
-                  className="h-full bg-accent transition-all ease-out duration-300 rounded-full" 
-                  style={{ width: `${scanProgress}%` }}
-                />
-              </div>
-              <p className="font-mono text-[10px] text-muted-foreground/60 tracking-widest mt-4">V2 DIAGNOSTIC PIPELINE</p>
-            </div>
-          </section>
-        ) : breakdown ? (
-          <section className="animate-fade-in-scale space-y-6">
-            {/* Header Action Bar - Step 7 Target */}
-            <div className="flex items-center justify-between border-b border-border pb-4">
+        {breakdown ? (
+          <section aria-live="polite" className="animate-fade-in-scale space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
               <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                SCAN COMPLETE // 3 SCORES COMPUTED
+                EVALUATION COMPLETE // DETERMINISTIC V2 OUTPUT
               </span>
 
-              <button
-                data-tutorial="history"
-                onClick={handleSave}
-                disabled={saved}
-                className={`flex items-center gap-1.5 font-mono text-[10px] tracking-widest transition-colors min-h-[36px] px-3 rounded border ${
-                  saved ? 'text-teal-400 border-teal-500/40 bg-teal-400/10' : 'text-accent border-accent/40 hover:bg-accent/10'
-                }`}
-              >
-                {saved ? <Check size={13} /> : <Save size={13} />}
-                {saved ? 'SAVED TO HISTORY' : 'SAVE TO HISTORY'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={companyCheckHref}
+                  className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider min-h-[36px] px-3 rounded border border-border bg-card hover:border-accent text-foreground transition-colors"
+                >
+                  <Building2 size={13} className="text-accent" aria-hidden="true" />
+                  <span>VERIFY COMPANY</span>
+                </Link>
+
+                <button
+                  type="button"
+                  data-tutorial="history"
+                  onClick={handleSave}
+                  disabled={Boolean(savedJobId)}
+                  className={`flex items-center gap-1.5 font-mono text-[10px] tracking-widest transition-colors min-h-[36px] px-3 rounded border ${
+                    savedJobId
+                      ? 'text-teal-400 border-teal-500/40 bg-teal-400/10'
+                      : 'text-accent border-accent/40 hover:bg-accent/10'
+                  }`}
+                >
+                  {savedJobId ? <Check size={13} aria-hidden="true" /> : <Save size={13} aria-hidden="true" />}
+                  <span>{savedJobId ? 'SAVED TO HISTORY' : 'SAVE TO HISTORY'}</span>
+                </button>
+              </div>
             </div>
 
-            {/* 3 Independent Scores Overview - Step 5 Target */}
+            {duplicateReport?.hasMatches && <DuplicateAlertPanel report={duplicateReport} />}
+
             <div data-tutorial="risk-score">
-              <ScoreOverview 
-                ghostRisk={breakdown.ghostRisk} 
-                scamRisk={breakdown.scamRisk} 
-                jobQuality={breakdown.jobQuality} 
+              <ScoreOverview
+                ghostRisk={breakdown.ghostRisk}
+                scamRisk={breakdown.scamRisk}
+                jobQuality={breakdown.jobQuality}
+                confidence={breakdown.confidence}
+                evidence={breakdown.allEvidence}
               />
             </div>
 
-            {/* Evidence & Verdict Report - Step 6 Target */}
             <div data-tutorial="evidence">
               <EvidenceReport breakdown={breakdown} />
             </div>
           </section>
         ) : (
-          <section className="flex min-h-[480px] flex-col items-center justify-center rounded-xl border border-dashed border-border p-8 text-center bg-card/30">
-            {/* Default Sample Risk Score preview target so step 5 & 6 work gracefully before form submit */}
+          <section className="flex min-h-[440px] flex-col items-center justify-center rounded-xl border border-dashed border-border p-8 text-center bg-card/30">
             <div data-tutorial="risk-score" className="w-full max-w-md space-y-4 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-accent/40 bg-accent/10 font-mono text-lg text-accent">
-                ⚡
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-accent/40 bg-accent/10 font-mono text-sm text-accent">
+                <ShieldCheck size={20} aria-hidden="true" />
               </div>
-              <p className="font-mono text-xs uppercase tracking-[0.15em] text-foreground">GHOSTFILTER V2 ENGINE READY</p>
+              <p className="font-mono text-xs uppercase tracking-[0.15em] text-foreground">
+                GHOSTFILTER V2 ENGINE READY
+              </p>
               <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                Paste the job description on the left and click launch check to generate Ghost Risk, Scam Risk, and Job Quality scores.
+                Paste the job description on the left and run a scan to compute Ghost Risk, Scam Risk, Job Quality, Evidence Coverage, and duplicate history matches.
               </p>
 
-              {/* Sample indicator cards for tutorial step 5 & 6 focus */}
-              <div data-tutorial="evidence" className="grid grid-cols-3 gap-2 font-mono text-[10px] pt-4">
-                <div className="p-2 rounded border border-amber-500/30 bg-amber-950/20 text-amber-400">GHOST RISK</div>
-                <div className="p-2 rounded border border-red-500/30 bg-red-950/20 text-red-400">SCAM RISK</div>
-                <div className="p-2 rounded border border-teal-500/30 bg-teal-950/20 text-teal-400">JOB QUALITY</div>
+              <div data-tutorial="evidence" className="grid grid-cols-3 gap-2 font-mono text-[10px] pt-2">
+                <div className="p-2.5 rounded border border-amber-500/30 bg-amber-950/20 text-amber-400">
+                  GHOST RISK
+                </div>
+                <div className="p-2.5 rounded border border-red-500/30 bg-red-950/20 text-red-400">
+                  SCAM RISK
+                </div>
+                <div className="p-2.5 rounded border border-teal-500/30 bg-teal-950/20 text-teal-400">
+                  JOB QUALITY
+                </div>
               </div>
             </div>
           </section>

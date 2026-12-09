@@ -266,8 +266,9 @@ export function evaluateTitleQuality(title: string): TitleQuality {
 // Main parser
 // ---------------------------------------------------------------------------
 
-export function parseJobDescription(text: string): ParsedJobDescription {
+export function parseJobDescription(text: string, jobTitle: string = ''): ParsedJobDescription {
   const trimmed = text.trim()
+  const evaluatedTitle = evaluateTitleQuality(jobTitle)
 
   const emptyResult: ParsedJobDescription = {
     hasText: false,
@@ -313,7 +314,7 @@ export function parseJobDescription(text: string): ParsedJobDescription {
       hasClearHiringContext: false,
       coherenceScore: 0,
     },
-    titleQuality: evaluateTitleQuality(''),
+    titleQuality: evaluatedTitle,
   }
 
   if (!trimmed) return emptyResult
@@ -366,7 +367,7 @@ export function parseJobDescription(text: string): ParsedJobDescription {
   // Salary detection
   // -------------------------------------------------------------------------
   const salaryRegex =
-    /(\$|\bUSD\b|\bEUR\b|\bGBP\b|\bINR\b|\b₹\b)\s?\d{2,3}(,\d{3})*(\s?-\s?(\$|\bUSD\b|\bEUR\b|\bGBP\b|\bINR\b|\b₹\b)?\s?\d{2,3}(,\d{3})*)?(\s?\/(yr|year|hr|hour|mo|month|k|annum))?/i
+    /(\$|\bUSD\b|\bEUR\b|\bGBP\b|\bINR\b|\b₹\b)\s?\d{2,3}(,\d{3})*(\s?[-\u2013\u2014]\s?(\$|\bUSD\b|\bEUR\b|\bGBP\b|\bINR\b|\b₹\b)?\s?\d{2,3}(,\d{3})*)?(\s?\/(yr|year|hr|hour|mo|month|k|annum))?/i
   const salaryMatch = trimmed.match(salaryRegex)
   const hasSalary =
     !!salaryMatch ||
@@ -563,6 +564,6 @@ export function parseJobDescription(text: string): ParsedJobDescription {
       hasClearHiringContext,
       coherenceScore,
     },
-    titleQuality: evaluateTitleQuality(''), // placeholder — caller passes title separately
+    titleQuality: evaluatedTitle,
   }
 }

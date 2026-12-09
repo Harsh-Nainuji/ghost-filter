@@ -1,114 +1,123 @@
 import Link from 'next/link'
-import { ArrowLeft, ShieldCheck, Lock, Server, Cpu, Database, EyeOff, FileText, CheckCircle2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ShieldCheck,
+  Lock,
+  Database,
+  Globe,
+  Download,
+  AlertTriangle,
+  FileText,
+} from 'lucide-react'
 import { Shell } from '@/components/site-shell'
 
 export default function PrivacyPage() {
-  const privacyPillars = [
-    {
-      icon: <Lock className="text-accent" size={20} />,
-      title: '01. Client-Side Execution Boundary',
-      description: 'GhostFilter operates exclusively inside your browser DOM. When you input job listing metadata, description text, or posting details, no network requests are dispatched to external AI APIs or third-party servers. All heuristic evaluation happens locally in client memory.'
-    },
-    {
-      icon: <Server className="text-accent" size={20} />,
-      title: '02. Zero Server Ingestion & Telemetry',
-      description: 'We do not collect, store, transmit, or monetize your job searches. There are no backend database servers listening for your inputs, no candidate profile tracking, and zero data logging.'
-    },
-    {
-      icon: <Database className="text-accent" size={20} />,
-      title: '03. LocalStorage Data Persistence',
-      description: 'Your analysis history is stored strictly in your browser’s local storage (HTML5 LocalStorage API). You retain complete ownership and control over this data. You can clear your historical dataset at any time with a single click in your history panel.'
-    },
-    {
-      icon: <EyeOff className="text-accent" size={20} />,
-      title: '04. No User Tracking or Third-Party Cookies',
-      description: 'GhostFilter does not use cross-site tracking cookies, advertising pixels, or invasive session recording tools. The system is designed for security professionals and job seekers who demand absolute data privacy.'
-    }
-  ]
-
-  const technicalGuarantees = [
-    'Zero transmission of job posting content or URLs across the wire.',
-    'No account registration, email collection, or identity verification required.',
-    '100% deterministic rules-based evaluation running locally via pure TypeScript.',
-    'Full transparency: source code and algorithmic weights are completely inspectable.',
-    'Immediate data wipe functionality via browser storage controls.',
-  ]
-
   return (
     <Shell>
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
-        <Link 
-          href="/" 
-          className="mb-10 flex w-fit items-center gap-2 font-mono text-[10px] sm:text-xs uppercase tracking-widest text-muted-foreground hover:text-accent transition-colors"
+      <main className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-10">
+        <Link
+          href="/"
+          className="flex w-fit items-center gap-2 font-mono text-[10px] sm:text-xs uppercase tracking-widest text-muted-foreground hover:text-accent transition-colors"
         >
-          <ArrowLeft size={14} /> BACK TO DASHBOARD
+          <ArrowLeft size={14} aria-hidden="true" /> BACK TO DASHBOARD
         </Link>
 
-        {/* Page Header */}
-        <div className="mb-12 border-b border-border pb-8">
-          <div className="flex items-center gap-2 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-accent mb-3">
-            <ShieldCheck size={14} /> PRIVACY ARCHITECTURE & DATA GOVERNANCE
+        <header className="border-b border-border pb-8 space-y-3">
+          <div className="flex items-center gap-2 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-accent">
+            <ShieldCheck size={14} aria-hidden="true" /> PRIVACY POLICY
           </div>
-          <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-foreground">
-            Your data never leaves your device.
+          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            How GhostFilter Handles Your Data
           </h1>
-          <p className="mt-4 text-xs sm:text-base leading-relaxed text-muted-foreground max-w-2xl">
-            GhostFilter was engineered from the ground up with a strict security boundary: your inputs, analyzed jobs, and history remain exclusively local.
+          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-2xl">
+            Last updated: <strong className="text-foreground">December 9, 2026</strong>. This policy describes how the current GhostFilter application processes inputs, stores local records, and interacts with external services.
           </p>
-        </div>
+        </header>
 
-        {/* Privacy Pillars Grid */}
-        <div className="grid gap-6 sm:grid-cols-2 mb-16">
-          {privacyPillars.map((pillar) => (
-            <div 
-              key={pillar.title} 
-              className="interactive-card rounded-lg border border-border bg-card/70 p-6 sm:p-7 flex flex-col justify-between"
-            >
-              <div>
-                <div className="mb-4 flex h-10 w-10 items-center justify-center rounded border border-border bg-muted/40">
-                  {pillar.icon}
-                </div>
-                <h2 className="font-mono text-xs sm:text-sm font-semibold tracking-wider uppercase text-foreground mb-2.5">
-                  {pillar.title}
-                </h2>
-                <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                  {pillar.description}
-                </p>
-              </div>
+        <section className="grid gap-5 sm:grid-cols-2">
+          <article className="interactive-card rounded-xl border border-border bg-card/70 p-6 space-y-2.5">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase text-accent">
+              <Lock size={16} aria-hidden="true" /> 1. Information You Enter
             </div>
-          ))}
-        </div>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              You may enter job descriptions, job titles, company names, optional posting URLs, recruiter contact details, application statuses, personal notes, and company verification checklist URLs or notes. All heuristic parsing and scoring execute locally in your browser using deterministic TypeScript rules.
+            </p>
+          </article>
 
-        {/* Technical Specification Section */}
-        <div className="rounded-xl border border-border bg-card/40 p-6 sm:p-8 mb-16 space-y-6">
-          <div className="flex items-center gap-2 border-b border-border pb-4">
-            <Cpu size={16} className="text-accent" />
-            <h2 className="font-mono text-xs sm:text-sm font-bold uppercase tracking-widest text-foreground">
-              Technical Verification & Security Commitments
-            </h2>
-          </div>
+          <article className="interactive-card rounded-xl border border-border bg-card/70 p-6 space-y-2.5">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase text-accent">
+              <Database size={16} aria-hidden="true" /> 2. Browser LocalStorage
+            </div>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Saved job scans, duplicate-detection fingerprints, application history, notes, and company verification checklists are stored on your device via browser <code className="text-foreground">localStorage</code> (<code className="text-foreground">ghostfilter_jobs</code>, <code className="text-foreground">ghostfilter_company_checks</code>, <code className="text-foreground">ghostfilter_total_checks</code>, <code className="text-foreground">ghostfilter_tutorial_seen</code>). GhostFilter has no backend database.
+            </p>
+          </article>
 
-          <ul className="space-y-3.5">
-            {technicalGuarantees.map((guarantee, idx) => (
-              <li key={idx} className="flex items-start gap-3 text-xs sm:text-sm text-muted-foreground">
-                <CheckCircle2 size={16} className="text-accent shrink-0 mt-0.5" />
-                <span className="leading-relaxed">{guarantee}</span>
-              </li>
-            ))}
+          <article className="interactive-card rounded-xl border border-border bg-card/70 p-6 space-y-2.5">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase text-accent">
+              <Globe size={16} aria-hidden="true" /> 3. External Services &amp; Telemetry
+            </div>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Pasted job text, notes, and checklist entries are not sent to any GhostFilter server or AI API. However, in production builds, <strong className="text-foreground">Vercel Analytics</strong> (<code className="text-foreground">@vercel/analytics</code>) runs to collect aggregate page-view and performance telemetry. Clicking external research or reference links also opens third-party websites in your browser.
+            </p>
+          </article>
+
+          <article className="interactive-card rounded-xl border border-border bg-card/70 p-6 space-y-2.5">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase text-accent">
+              <Download size={16} aria-hidden="true" /> 4. Export, Retention &amp; Deletion
+            </div>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Data remains in your browser until you delete individual items, clear records in{' '}
+              <Link href="/history" className="text-accent hover:underline">History</Link> or{' '}
+              <Link href="/settings" className="text-accent hover:underline">Settings</Link>, or clear browser site data. You can export and re-import your dataset as JSON at any time from Settings.
+            </p>
+          </article>
+        </section>
+
+        <section className="rounded-xl border border-border bg-card/40 p-6 space-y-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
+          <h2 className="font-mono text-xs uppercase tracking-widest text-foreground">
+            Browser Storage Limitations &amp; Security Notice
+          </h2>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>
+              <strong className="text-foreground">Device-only persistence:</strong> Records saved in <code className="text-foreground">localStorage</code> do not sync across devices or browsers and are subject to browser storage quotas.
+            </li>
+            <li>
+              <strong className="text-foreground">Unencrypted local storage:</strong> Avoid storing highly sensitive personal identity documents (such as SSNs or bank numbers) in application notes, as browser storage is accessible on your local profile.
+            </li>
+            <li>
+              <strong className="text-foreground">No automated URL fetching:</strong> Optional job URLs entered in the scanner are checked locally as text strings only; GhostFilter does not fetch external pages in the background.
+            </li>
           </ul>
-        </div>
+        </section>
 
-        {/* Legal Disclaimer & Educational Scope */}
-        <div className="border-t border-border/80 pt-8 space-y-4 text-xs text-muted-foreground leading-relaxed">
-          <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-accent/80">
-            <FileText size={12} /> SCOPE & INTENDED USE
+        <section className="rounded-xl border border-amber-500/30 bg-amber-950/15 p-5 flex items-start gap-3 text-xs text-muted-foreground leading-relaxed">
+          <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1.5">
+            <p className="text-foreground font-medium">Accuracy &amp; Legal Scope</p>
+            <p>
+              GhostFilter provides automated heuristic indicators—not verified facts or guarantees of employer legitimacy. Please also review our{' '}
+              <Link href="/terms" className="text-accent hover:underline">
+                Terms &amp; Conditions
+              </Link>
+              . If this software is operated commercially or under a formal legal entity, this policy should be reviewed by qualified legal counsel.
+            </p>
           </div>
-          <p>
-            GhostFilter is a diagnostic heuristic scanner designed to help job applicants analyze public job posting metadata for common red flags (such as stale posting dates, vague descriptions, and missing compensation ranges). 
-          </p>
-          <p>
-            Scoring outputs represent probabilistic estimations based on empirical hiring research and do not constitute legal advice, employment verification, or definitive declarations of employer intent.
-          </p>
+        </section>
+
+        <div className="border-t border-border/80 pt-6 flex items-center gap-2 text-xs text-muted-foreground">
+          <FileText size={13} className="text-accent" aria-hidden="true" />
+          <span>
+            Source repository:{' '}
+            <a
+              href="https://github.com/Harsh-Nainuji/ghost-filter"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:underline"
+            >
+              github.com/Harsh-Nainuji/ghost-filter
+            </a>
+          </span>
         </div>
       </main>
     </Shell>

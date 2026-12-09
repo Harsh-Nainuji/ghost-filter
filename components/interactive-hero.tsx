@@ -2,13 +2,19 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react'
 import Image from 'next/image'
-import { ShieldCheck, Activity, Cpu, Sparkles } from 'lucide-react'
+import { ShieldCheck, Activity, Cpu } from 'lucide-react'
 
 interface InteractiveHeroProps {
   totalChecks?: number
+  savedJobsCount?: number
+  avgQuality?: number | null
 }
 
-export function InteractiveHero({ totalChecks = 0 }: InteractiveHeroProps) {
+export function InteractiveHero({
+  totalChecks = 0,
+  savedJobsCount = 0,
+  avgQuality = null,
+}: InteractiveHeroProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [rotate, setRotate] = useState({ x: 0, y: 0 })
   const [glowPos, setGlowPos] = useState({ x: 50, y: 50 })
@@ -22,13 +28,11 @@ export function InteractiveHero({ totalChecks = 0 }: InteractiveHeroProps) {
     const x = clientX - rect.left
     const y = clientY - rect.top
 
-    // Normalize coordinates from -1 to 1 relative to center
-    const normX = ((x / rect.width) - 0.5) * 2
-    const normY = ((y / rect.height) - 0.5) * 2
+    const normX = (x / rect.width - 0.5) * 2
+    const normY = (y / rect.height - 0.5) * 2
 
-    // Target rotations (degrees)
-    const targetRotateX = -normY * 18
-    const targetRotateY = normX * 18
+    const targetRotateX = -normY * 14
+    const targetRotateY = normX * 14
 
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current)
@@ -79,70 +83,74 @@ export function InteractiveHero({ totalChecks = 0 }: InteractiveHeroProps) {
       onMouseLeave={handlePointerLeave}
       onTouchMove={handleTouchMove}
       onTouchEnd={handlePointerLeave}
-      className="relative w-full max-w-[540px] mx-auto select-none group focus:outline-none flex flex-col items-center justify-center py-4"
+      className="relative w-full max-w-[380px] mx-auto select-none group flex flex-col items-center justify-center py-2"
       style={{ perspective: '1200px' }}
-      tabIndex={0}
-      aria-label="Interactive GhostFilter Mascot"
     >
-      {/* Dynamic Cyan Energy Aura Backdrop */}
       <div
-        className="absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-accent/25 blur-3xl transition-opacity duration-500 opacity-60 group-hover:opacity-90 pointer-events-none z-0 animate-pulse"
+        className="absolute w-56 h-56 rounded-full bg-accent/15 blur-3xl transition-opacity duration-500 opacity-60 group-hover:opacity-90 pointer-events-none z-0"
         style={{
-          transform: `translate(${rotate.y * 1.8}px, ${rotate.x * 1.8}px)`,
+          transform: `translate(${rotate.y * 1.4}px, ${rotate.x * 1.4}px)`,
         }}
       />
 
-      {/* Freestanding 3D Interactive Mascot Container */}
       <div
         className="relative z-10 w-full flex flex-col items-center justify-center transition-transform duration-200 ease-out"
         style={{
-          transform: `rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(${isHovered ? 1.04 : 1}, ${isHovered ? 1.04 : 1}, 1)`,
+          transform: `rotateX(${rotate.x}deg) rotateY(${rotate.y}deg) scale3d(${isHovered ? 1.03 : 1}, ${isHovered ? 1.03 : 1}, 1)`,
           transformStyle: 'preserve-3d',
         }}
       >
-        {/* Dynamic Light Sheen Spotlight Overlay behind mascot */}
         <div
           className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-0"
           style={{
-            background: `radial-gradient(600px circle at ${glowPos.x}% ${glowPos.y}%, rgba(20, 184, 166, 0.2), transparent 50%)`,
+            background: `radial-gradient(400px circle at ${glowPos.x}% ${glowPos.y}%, rgba(20, 184, 166, 0.16), transparent 55%)`,
           }}
         />
 
-        {/* Large Ghost Mascot Image */}
-        <div 
-          className="relative w-72 h-72 sm:w-96 sm:h-96 md:w-[440px] md:h-[440px] lg:w-[480px] lg:h-[480px] transition-all duration-300 ease-out filter drop-shadow-[0_16px_36px_rgba(20,184,166,0.35)] group-hover:drop-shadow-[0_24px_48px_rgba(20,184,166,0.55)]"
-          style={{ transform: 'translateZ(40px)' }}
+        <div
+          className="relative w-48 h-48 sm:w-56 sm:h-56 transition-all duration-300 ease-out filter drop-shadow-[0_12px_28px_rgba(20,184,166,0.28)]"
+          style={{ transform: 'translateZ(30px)' }}
         >
           <Image
             src="/hero.png"
-            alt="GhostFilter Analysis Mascot"
+            alt="GhostFilter diagnostic emblem"
             fill
-            className="object-contain transform transition-transform duration-500 ease-out group-hover:scale-105"
+            className="object-contain"
             priority
           />
         </div>
 
-        {/* Floating Minimalist HUD Status Badges (No Box Container) */}
-        <div 
-          className="relative z-20 -mt-4 sm:-mt-6 flex flex-wrap items-center justify-center gap-3 sm:gap-4 font-mono text-[10px] sm:text-[11px]"
-          style={{ transform: 'translateZ(60px)' }}
+        <div
+          className="relative z-20 -mt-2 flex flex-wrap items-center justify-center gap-2 font-mono text-[10px]"
+          style={{ transform: 'translateZ(40px)' }}
         >
-          <div className="flex items-center gap-2 rounded-full border border-accent/30 bg-card/80 backdrop-blur-md px-3.5 py-1.5 shadow-lg text-muted-foreground">
-            <span className="flex h-2 w-2 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-accent"></span>
+          <div className="flex items-center gap-1.5 rounded-full border border-accent/30 bg-card/85 backdrop-blur-md px-3 py-1 text-muted-foreground">
+            <ShieldCheck size={11} className="text-accent" aria-hidden="true" />
+            <span>
+              LOCAL ENGINE: <strong className="text-foreground">READY</strong>
             </span>
-            <span>SYSTEM: <strong className="text-foreground">OPERATIONAL</strong></span>
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-border/80 bg-card/80 backdrop-blur-md px-3.5 py-1.5 shadow-lg text-muted-foreground">
-            <Cpu size={12} className="text-accent" />
-            <span>ANALYSES: <strong className="text-foreground">{totalChecks > 0 ? totalChecks.toLocaleString() : '1,200+'}</strong></span>
+          <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/85 backdrop-blur-md px-3 py-1 text-muted-foreground">
+            <Cpu size={11} className="text-accent" aria-hidden="true" />
+            <span>
+              SCANS: <strong className="text-foreground">{totalChecks.toLocaleString()}</strong>
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-border/80 bg-card/80 backdrop-blur-md px-3.5 py-1.5 shadow-lg text-muted-foreground">
-            <Activity size={12} className="text-accent" />
-            <span>CONFIDENCE: <strong className="text-foreground">85%</strong></span>
+          <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/85 backdrop-blur-md px-3 py-1 text-muted-foreground">
+            <Activity size={11} className="text-accent" aria-hidden="true" />
+            <span>
+              {avgQuality !== null ? (
+                <>
+                  AVG QUALITY: <strong className="text-foreground">{avgQuality}/100</strong>
+                </>
+              ) : (
+                <>
+                  SAVED: <strong className="text-foreground">{savedJobsCount}</strong>
+                </>
+              )}
+            </span>
           </div>
         </div>
       </div>

@@ -37,39 +37,35 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
 
   const currentStep = TUTORIAL_STEPS[currentStepIndex] || null
 
-  // Auto-start on first visit
+  // Auto-start gently on first visit to homepage only (never hijacks direct sub-route visits)
   useEffect(() => {
-    if (typeof window === 'undefined') return
+    if (typeof window === 'undefined' || pathname !== '/') return
     const seen = localStorage.getItem('ghostfilter_tutorial_seen')
     if (!seen) {
       const timer = setTimeout(() => {
         setIsActive(true)
         setCurrentStepIndex(0)
-      }, 700)
+      }, 600)
       return () => clearTimeout(timer)
     }
-  }, [])
+  }, [pathname])
 
-  // Find target element & scroll into view smoothly
   const locateTarget = useCallback(() => {
     if (!isActive || !currentStep) {
       setTargetElement(null)
       return
     }
 
-    // Check if route matches current step
     if (currentStep.route && pathname !== currentStep.route) {
       router.push(currentStep.route)
       return
     }
 
     const el = document.querySelector(currentStep.targetSelector) as HTMLElement | null
-
     if (el) {
       setTargetElement(el)
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
     } else {
-      // Fallback if target not yet rendered in DOM
       setTargetElement(null)
     }
   }, [isActive, currentStep, pathname, router])
@@ -77,56 +73,53 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isActive) {
       locateTarget()
-
-      // Retry after DOM render or route transition
-      const timer = setTimeout(locateTarget, 300)
+      const timer = setTimeout(locateTarget, 250)
       return () => clearTimeout(timer)
     }
   }, [isActive, currentStepIndex, pathname, locateTarget])
 
-  // Keyboard navigation
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isActive) return
-      if (e.key === 'Escape') stopTutorial()
-      if (e.key === 'ArrowRight' && currentStepIndex < TUTORIAL_STEPS.length - 1) nextStep()
-      if (e.key === 'ArrowLeft' && currentStepIndex > 0) prevStep()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isActive, currentStepIndex])
-
-  const startTutorial = () => {
+  const startTutorial = useCallback(() => {
     setIsActive(true)
     setCurrentStepIndex(0)
-  }
+  }, [])
 
-  const stopTutorial = () => {
+  const stopTutorial = useCallback(() => {
     setIsActive(false)
     if (typeof window !== 'undefined') {
       localStorage.setItem('ghostfilter_tutorial_seen', 'true')
     }
-  }
+  }, [])
 
-  const nextStep = () => {
+  const nextStep = useCallback(() => {
     if (currentStepIndex < TUTORIAL_STEPS.length - 1) {
       setCurrentStepIndex((prev) => prev + 1)
     } else {
       stopTutorial()
     }
-  }
+  }, [currentStepIndex, stopTutorial])
 
-  const prevStep = () => {
+  const prevStep = useCallback(() => {
     if (currentStepIndex > 0) {
       setCurrentStepIndex((prev) => prev - 1)
     }
-  }
+  }, [currentStepIndex])
 
-  const goToStep = (index: number) => {
+  const goToStep = useCallback((index: number) => {
     if (index >= 0 && index < TUTORIAL_STEPS.length) {
       setCurrentStepIndex(index)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isActive) return
+      if (e.key === 'Escape') stopTutorial()
+      if (e.key === 'ArrowRight') nextStep()
+      if (e.key === 'ArrowLeft') prevStep()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isActive, nextStep, prevStep, stopTutorial])
 
   return (
     <TutorialContext.Provider
@@ -144,7 +137,6 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
-      {/* Render Active Dynamic Spotlight System */}
       {isActive && currentStep && (
         <>
           <TutorialOverlay targetElement={targetElement} />

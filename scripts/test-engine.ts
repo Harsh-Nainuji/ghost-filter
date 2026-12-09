@@ -10,7 +10,11 @@
  */
 
 import { evaluateJobPosting } from '../lib/engine'
-import type { JobFormInput } from '../types'
+import { buildJobFingerprint, detectDuplicateJob } from '../lib/duplicate-detector'
+import { createCompanyChecklist, isSafeHttpUrl, summarizeChecklist } from '../lib/company-checklist'
+import { computeJobIntelligence } from '../lib/analytics'
+import { parseAndValidateBackup } from '../lib/storage'
+import type { JobFormInput, StoredJob } from '../types'
 
 type TestResult = { ghostRisk: number; scamRisk: number; jobQuality: number }
 
@@ -502,6 +506,159 @@ const rO = evaluateJobPosting(testO)
 // WhatsApp (method=whatsapp, description mentions whatsapp) without other scam signals = 15 pts
 assert(rO.scamRisk < 35, 'Scam Risk should be low (< 35) for WhatsApp-only without any financial fraud signals', rO, 'WhatsApp alone is common in some regions and markets; without financial fraud indicators, risk should be moderate at most')
 assert(rO.ghostRisk <= 25, 'Ghost Risk should be low (≤ 25) for a fresh, not-reposted posting', rO, 'Fresh, not reposted, has content — WhatsApp route does not prove ghost job')
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEST P — Evidence Coverage (Confidence) & Determinism
+// ─────────────────────────────────────────────────────────────────────────────
+section('Test P — Evidence Coverage & Determinism')
+assert(
+  rA.confidence.score >= 85 && rA.confidence.level === 'high',
+  'Full input should produce high evidence coverage (≥ 85%)',
+  rA,
+  'All major inputs supplied'
+)
+assert(
+  rH.confidence.score < 35 && rH.confidence.level === 'low',
+  'Empty/unknown input should produce low evidence coverage (< 35%)',
+  rH,
+  'Most fields are unknown or empty'
+)
+const rA2 = evaluateJobPosting(testA)
+assert(
+  rA.ghostRisk === rA2.ghostRisk && rA.scamRisk === rA2.scamRisk && rA.jobQuality === rA2.jobQuality,
+  'Scoring engine must be strictly deterministic',
+  rA,
+  'Repeated evaluation of identical input yielded different scores'
+)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEST Q — Duplicate & Reposted Job Detector
+// ─────────────────────────────────────────────────────────────────────────────
+section('Test Q — Duplicate & Reposted Job Detector')
+const savedSampleA: StoredJob = {
+  id: 'job-a-1',
+  jobTitle: testA.jobTitle,
+  companyName: testA.companyName,
+  platform: testA.platform,
+  ghostRisk: rA.ghostRisk,
+  scamRisk: rA.scamRisk,
+  jobQuality: rA.jobQuality,
+  verdict: rA.verdict,
+  evidence: rA.allEvidence,
+  status: 'saved',
+  checkedAt: '2026-11-01T10:00:00.000Z',
+  formInput: testA,
+  fingerprint: buildJobFingerprint(testA),
+}
+const dupExact = detectDuplicateJob(testA, [savedSampleA])
+assert(
+  dupExact.hasMatches && dupExact.matchType === 'exact' && dupExact.highestSimilarity === 100,
+  'Identical posting should be detected as exact duplicate (100%)',
+  rA,
+  `Got matchType=${dupExact.matchType} sim=${dupExact.highestSimilarity}`
+)
+
+const modifiedRepost: JobFormInput = {
+  ...testA,
+  platform: 'linkedin',
+  salaryMentioned: 'no',
+  reposted: 'yes',
+  description: testA.description.replace('Compensation: $160,000–$190,000/year + equity + benefits.', ''),
+}
+const dupSimilar = detectDuplicateJob(modifiedRepost, [savedSampleA])
+assert(
+  dupSimilar.hasMatches &&
+    dupSimilar.matchType === 'similar' &&
+    dupSimilar.changedFields.includes('Platform') &&
+    dupSimilar.changedFields.includes('Salary Disclosure'),
+  'Modified repost should detect approximate match and changed fields',
+  rA,
+  `Got matchType=${dupSimilar.matchType} changed=${dupSimilar.changedFields.join(',')}`
+)
+
+const dupNone = detectDuplicateJob(testO, [savedSampleA])
+assert(
+  !dupNone.hasMatches && dupNone.matchType === 'none',
+  'Unrelated job posting should not match as duplicate',
+  rO,
+  'Different title, company, and description'
+)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEST R — Company Verification Checklist Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+section('Test R — Company Verification Checklist')
+const checklist = createCompanyChecklist('Acme Corp', { jobId: 'job-a-1', jobTitle: 'Engineer' })
+checklist.items[0].status = 'verified'
+checklist.items[1].status = 'suspicious'
+const chkSummary = summarizeChecklist(checklist)
+assert(
+  checklist.items.length === 8 && chkSummary.verified === 1 && chkSummary.suspicious === 1 && chkSummary.unknown === 6,
+  'Checklist should contain 8 items and summarize statuses accurately',
+  rA,
+  `Got total=${checklist.items.length} verified=${chkSummary.verified}`
+)
+assert(
+  isSafeHttpUrl('https://acme.com/careers') && !isSafeHttpUrl('javascript:alert(1)'),
+  'URL validator should allow HTTPS and reject javascript: URLs',
+  rA,
+  'Unsafe URL allowed or valid HTTPS rejected'
+)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEST S — Job Search Intelligence & Backup Validation
+// ─────────────────────────────────────────────────────────────────────────────
+section('Test S — Job Search Intelligence & Backup Validation')
+const nowRef = new Date('2026-12-09T12:00:00.000Z')
+const mockJobs: StoredJob[] = [
+  { ...savedSampleA, id: '1', status: 'saved', checkedAt: '2026-12-01T10:00:00.000Z' },
+  { ...savedSampleA, id: '2', status: 'applied', checkedAt: '2026-12-01T11:00:00.000Z' },
+  {
+    ...savedSampleA,
+    id: '3',
+    jobTitle: 'Platform Engineer',
+    companyName: 'BetaCorp',
+    platform: 'linkedin',
+    status: 'interview',
+    checkedAt: '2026-11-25T10:00:00.000Z',
+    formInput: { ...testB, jobTitle: 'Platform Engineer', companyName: 'BetaCorp' },
+    fingerprint: buildJobFingerprint({ ...testB, jobTitle: 'Platform Engineer', companyName: 'BetaCorp' }),
+  },
+  {
+    ...savedSampleA,
+    id: '4',
+    jobTitle: 'Old Role',
+    companyName: 'Gamma',
+    platform: 'indeed',
+    status: 'rejected',
+    checkedAt: '2026-08-01T10:00:00.000Z',
+    formInput: { ...testC, jobTitle: 'Old Role', companyName: 'Gamma' },
+    fingerprint: buildJobFingerprint({ ...testC, jobTitle: 'Old Role', companyName: 'Gamma' }),
+  },
+]
+const intel30 = computeJobIntelligence(mockJobs, '30d', nowRef)
+assert(
+  intel30.totalScans === 3 &&
+    intel30.uniqueListings === 2 &&
+    intel30.totalApplications === 2 &&
+    intel30.interviews === 1 &&
+    intel30.responseRate === 50 &&
+    intel30.interviewConversionRate === 50,
+  'Intelligence 30d window should collapse duplicate un-applied scan and compute 50% response/interview rates',
+  rA,
+  `Got scans=${intel30.totalScans} unique=${intel30.uniqueListings} apps=${intel30.totalApplications} resp=${intel30.responseRate}%`
+)
+
+const invalidJsonCheck = parseAndValidateBackup('{not-valid-json')
+const validBackupCheck = parseAndValidateBackup(
+  JSON.stringify({ schemaVersion: 2, jobs: [savedSampleA, { bad: true }], companyChecks: [checklist] })
+)
+assert(
+  !invalidJsonCheck.valid && validBackupCheck.valid && validBackupCheck.jobs.length === 1 && validBackupCheck.warnings.length === 1,
+  'Backup parser should reject malformed JSON and skip invalid records safely',
+  rA,
+  `valid=${validBackupCheck.valid} jobs=${validBackupCheck.jobs.length}`
+)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SUMMARY

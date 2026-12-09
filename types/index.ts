@@ -66,16 +66,84 @@ export type EvidenceItem = {
   citation?: SignalCitation
 }
 
+export type ConfidenceLevel = 'low' | 'moderate' | 'high'
+
+export type ConfidenceMetrics = {
+  score: number
+  level: ConfidenceLevel
+  evaluatedSignals: number
+  totalSignals: number
+  missingSignals: number
+  missingFields: string[]
+  summary: string
+}
+
 export type ScoreBreakdown = {
   ghostRisk: number
   scamRisk: number
   jobQuality: number
   verdict: string
   summary: string
+  confidence: ConfidenceMetrics
   strongestWarnings: EvidenceItem[]
   positiveEvidence: EvidenceItem[]
   unverifiedSignals: EvidenceItem[]
   allEvidence: EvidenceItem[]
+}
+
+export type DuplicateMatch = {
+  jobId: string
+  jobTitle: string
+  companyName: string
+  platform: string
+  checkedAt: string
+  matchType: 'exact' | 'similar'
+  similarity: number
+  changedFields: string[]
+}
+
+export type DuplicateReport = {
+  hasMatches: boolean
+  matchType: 'exact' | 'similar' | 'none'
+  matchCount: number
+  firstDetectedAt: string | null
+  mostRecentDetectedAt: string | null
+  highestSimilarity: number
+  changedFields: string[]
+  matches: DuplicateMatch[]
+  advisory: string
+}
+
+export type CompanyCheckItemStatus = 'verified' | 'suspicious' | 'unknown' | 'not-applicable'
+
+export type CompanyCheckItemId =
+  | 'company-website'
+  | 'official-email'
+  | 'careers-page'
+  | 'public-presence'
+  | 'recruiter-identity'
+  | 'contact-info'
+  | 'upfront-payments'
+  | 'posting-consistency'
+
+export type CompanyCheckItem = {
+  id: CompanyCheckItemId
+  label: string
+  description: string
+  status: CompanyCheckItemStatus
+  url?: string
+  notes?: string
+}
+
+export type CompanyVerificationRecord = {
+  id: string
+  companyName: string
+  jobId?: string
+  jobTitle?: string
+  items: CompanyCheckItem[]
+  overallNotes?: string
+  createdAt: string
+  updatedAt: string
 }
 
 export type JobStatus =
@@ -109,6 +177,9 @@ export type StoredJob = {
   formInput: JobFormInput
   notes?: string
   url?: string
+  fingerprint?: string
+  companyVerificationId?: string
+  confidenceScore?: number
 }
 
 export const scoreLabel = (ghostRisk: number) =>
